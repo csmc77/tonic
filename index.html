@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tonic</title>
+<meta name="description" content="Tap to listen through your microphone and see the song's key, Camelot code and BPM live, plus track details when the song is recognised.">
+<meta name="theme-color" content="#1a0b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tonic">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a DJ's pocket tool in a dim room — direct, tactile, numbers first.
+   IDEA: a record label crossed with the Camelot mixing wheel; the listen button is the spindle.
+   PICTURE: the 24-key wheel lights up where the music sits, the button pulses on the beat.
+   COLOUR+TYPE: oxblood night ground, vermilion label red, warm white; Archivo, expanded for figures.
+   LAYOUT: phone first — wheel, then key and tempo, then the track; two columns on wide screens. */
+:root{color-scheme:dark;--bg:#1a0b0f;--bg2:#2a1218;--bg3:#371820;--line:#4c2530;--ink:#fff2ec;--mute:#d4aea7;--hot:#ff5b3d;--hot2:#ffad97;--dark:#2a0a07}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:radial-gradient(120% 70% at 50% 8%,#3d141c 0,var(--bg) 62%) fixed,var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot2);outline-offset:3px}
+a{color:var(--hot2)}
+.wrap{max-width:1120px;margin:0 auto;padding:12px max(4vw,16px) 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 4px}
+.mark{display:flex;align-items:center;gap:10px;font-weight:850;font-stretch:122%;font-size:24px;letter-spacing:-.01em}
+.mark svg{width:30px;height:30px}
+.icon{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg2);display:grid;place-items:center}
+.icon svg{width:22px;height:22px}
+.warn{margin:10px 0 0;padding:12px 14px;border-radius:14px;background:#4a1a12;border:1px solid #7a2a1c;font-size:15px}
+.warn[hidden]{display:none}
+</style>
+<header class="top">
+  <div class="mark" aria-label="Tonic">
+    <svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#ff5b3d"/><circle cx="15" cy="15" r="6.5" fill="#1a0b0f"/><circle cx="15" cy="15" r="2" fill="#ff5b3d"/></svg>
+    Tonic
+  </div>
+  <button class="icon" id="openSet" aria-label="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v2.6M12 18.9v2.6M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M2.5 12h2.6M18.9 12h2.6M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></svg>
+  </button>
+</header>
+<p class="warn" id="secureWarn" hidden>This page isn't on a secure (https) address, so your browser won't let it use the microphone. Open it from an https:// link, or on a computer open the file directly in Chrome.</p>
+
+<style>
+.main{display:grid;gap:18px;margin-top:8px}
+@media(min-width:900px){.main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}.left{position:sticky;top:16px}}
+.stage{position:relative;width:min(100%,460px);aspect-ratio:1;margin:0 auto}
+.stage>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.seg path{fill:var(--hot);fill-opacity:.07;stroke:var(--line);stroke-width:1;transition:fill-opacity .6s}
+.seg text{fill:var(--mute);text-anchor:middle;font-family:Archivo,system-ui,sans-serif;pointer-events:none}
+.seg .kn{font-size:15px;font-weight:700;fill:var(--ink)}
+.seg .cn{font-size:11px;font-weight:600;opacity:.75}
+.seg.near path{stroke:var(--hot2);stroke-width:2}
+.seg.on path{fill:var(--hot);fill-opacity:1;stroke:var(--hot2);stroke-width:2.5}
+.seg.on text{fill:var(--dark);opacity:1}
+.go{--p:0;--l:0;position:absolute;inset:25%;border-radius:50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#fff;
+  background:radial-gradient(circle at 34% 28%,#ff9a7d 0,var(--hot) 52%,#c3301b 100%);
+  box-shadow:0 0 0 calc(4px + var(--p) * 16px) rgba(255,91,61,calc(.12 + var(--l) * .25)),0 22px 50px rgba(0,0,0,.5),inset 0 -6px 14px rgba(0,0,0,.18);
+  transform:scale(calc(1 + var(--p) * .035));-webkit-tap-highlight-color:transparent}
+.go svg{width:22%;height:auto;flex:none}
+.go b{font-size:clamp(17px,4.6vw,22px);font-weight:800;font-stretch:115%;letter-spacing:.01em}
+.go small{font-size:14px;font-variant-numeric:tabular-nums;opacity:.9;min-height:1.2em}
+.go::before,.go::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--hot);opacity:0;pointer-events:none}
+.listening.waiting .go::before{animation:ripple 2s ease-out infinite}
+.listening.waiting .go::after{animation:ripple 2s 1s ease-out infinite}
+@keyframes ripple{from{transform:scale(1);opacity:.7}to{transform:scale(1.55);opacity:0}}
+.status{text-align:center;margin:12px auto 0;max-width:34ch;color:var(--mute);font-size:16px;min-height:3em}
+.status strong{color:var(--ink)}
+</style>
+<main class="main">
+<section class="left" aria-label="Listener">
+  <div class="stage" id="stage">
+    <svg id="wheel" viewBox="0 0 400 400" role="img" aria-label="Camelot key wheel: major keys outside, minor keys inside"></svg>
+    <button class="go" id="go" aria-live="polite">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
+      <b id="goLabel">Listen</b><small id="goTime"></small>
+    </button>
+  </div>
+  <p class="status" id="status" aria-live="polite">Tap <strong>Listen</strong> and hold your phone toward the music.</p>
+</section>
+
+<section class="right">
+<style>
+.read{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:16px 16px 14px;display:flex;flex-direction:column;gap:6px}
+.lab{font-size:14px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.pill{font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--bg3);color:var(--hot2);white-space:nowrap}
+.pill:empty{display:none}
+.big{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-weight:850;font-stretch:112%;font-size:clamp(40px,12vw,60px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big .u{font-size:17px;font-weight:650;font-stretch:100%;color:var(--mute);letter-spacing:0}
+.idle .big{color:#6d3c44}
+.sub{font-size:15px;color:var(--mute);line-height:1.4}
+.sub b{color:var(--ink);font-weight:700}
+.ctl{display:flex;gap:6px;margin-top:4px}
+.ctl button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg3);font-weight:700;font-size:15px}
+.ctl button:active{background:var(--hot);color:var(--dark)}
+.notes{margin-top:12px;background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:14px 16px 10px}
+.bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:64px;margin-top:8px}
+.bars i{display:block;background:var(--hot);border-radius:4px 4px 2px 2px;height:4%;opacity:.85;transition:height .4s}
+.bars i.k{background:var(--hot2)}
+.nl{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;font-size:13px;color:var(--mute);text-align:center;margin-top:4px}
+@media(max-width:380px){.tile{padding:14px 12px 12px}.nl{font-size:12px}}
+</style>
+<div class="read">
+  <div class="tile idle" id="keyTile">
+    <div class="lab">Key <span class="pill" id="kConf"></span></div>
+    <div class="big"><span id="kT">–</span><span class="u" id="kM"></span></div>
+    <div class="sub" id="kSub">Waiting for music</div>
+  </div>
+  <div class="tile idle" id="bpmTile">
+    <div class="lab">Tempo <span class="pill" id="bConf"></span></div>
+    <div class="big"><span id="bT">–</span><span class="u">BPM</span></div>
+    <div class="sub" id="bSub">Waiting for a beat</div>
+    <div class="ctl"><button id="half" aria-label="Halve tempo">×½</button><button id="dbl" aria-label="Double tempo">×2</button><button id="tap">Tap</button></div>
+  </div>
+</div>
+<div class="notes">
+  <div class="lab">Notes heard <span class="pill" id="tune"></span></div>
+  <div class="bars" id="bars"></div>
+  <div class="nl" id="nl"></div>
+</div>
+
+<style>
+.track{margin-top:12px;background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:16px;overflow:hidden;position:relative}
+.track h2,.hist h2{font-size:14px;color:var(--mute);font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.empty{color:var(--mute);font-size:15px;margin:0}
+.song{display:grid;grid-template-columns:112px minmax(0,1fr);gap:14px;align-items:center}
+.art{width:112px;height:112px;border-radius:12px;background:var(--bg3);object-fit:cover;display:block;box-shadow:0 10px 24px rgba(0,0,0,.4)}
+.ttl{font-size:24px;font-weight:850;font-stretch:108%;line-height:1.1;margin:0;text-wrap:balance}
+.art-ist{font-size:17px;margin:4px 0 0;color:var(--hot2);font-weight:650}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:16px 0 0}
+.facts div{border-top:1px solid var(--line);padding-top:6px}
+.facts dt{font-size:13px;color:var(--mute)}
+.facts dd{margin:0;font-weight:650;font-size:15px;overflow-wrap:anywhere}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.links a,.links button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg3);color:var(--ink);text-decoration:none;font-weight:700;font-size:15px}
+.links .play{background:var(--hot);border-color:var(--hot);color:var(--dark)}
+.spin{display:inline-block;width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--hot);animation:spin 1s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:420px){.song{grid-template-columns:88px minmax(0,1fr)}.art{width:88px;height:88px}.ttl{font-size:21px}}
+</style>
+<section class="track" id="track" aria-live="polite">
+  <h2>Track</h2>
+  <p class="empty">Song details show up here once the track is recognised — about 10 seconds into listening.</p>
+</section>
+
+<style>
+.hist{margin-top:12px;background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:16px}
+.hist ul{list-style:none;margin:0;padding:0}
+.hist li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.hist li:first-child{border-top:0}
+.chip{width:44px;height:44px;border-radius:8px;background:var(--bg3);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--hot2);object-fit:cover}
+.hist .t{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist .a{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist .v span{display:block;font-size:13px;color:var(--mute);font-weight:600}
+.txtbtn{background:none;border:0;color:var(--hot2);font-weight:700;font-size:14px;min-height:44px;padding:0 4px}
+.foot{color:var(--mute);font-size:13px;margin:16px 2px 0}
+</style>
+<section class="hist">
+  <h2>Recent <button class="txtbtn" id="clearHist" hidden>Clear</button></h2>
+  <ul id="histList"></ul>
+  <p class="empty" id="histEmpty">Songs you listen to are kept here on this device.</p>
+</section>
+<p class="foot">Key and tempo are worked out on your device. Song recognition sends a 10-second clip to AudD.</p>
+</section>
+</main>
+
+<style>
+dialog{width:min(92vw,460px);border:1px solid var(--line);border-radius:22px;background:var(--bg2);color:var(--ink);padding:20px}
+dialog::backdrop{background:rgba(10,3,5,.7)}
+dialog h2{margin:0 0 6px;font-size:22px;font-stretch:110%}
+dialog label{display:block;font-weight:650;margin-top:14px}
+dialog input[type=text]{width:100%;margin-top:6px;min-height:46px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.sw{display:flex;gap:12px;align-items:center;font-weight:650}
+.sw input{width:24px;height:24px;accent-color:var(--hot)}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+.dbtns{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.dbtns button{min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg3);font-weight:700}
+.dbtns .pri{background:var(--hot);border-color:var(--hot);color:var(--dark)}
+</style>
+<dialog id="set">
+  <form method="dialog" id="setForm">
+    <h2>Settings</h2>
+    <label class="sw"><input type="checkbox" id="optId"> Recognise songs</label>
+    <p class="hint">Sends a short clip to the AudD recognition service to get the title, artist, album, artwork and links.</p>
+    <label for="optTok">AudD API token</label>
+    <input type="text" id="optTok" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave blank to use the shared test token">
+    <p class="hint">The shared test token allows about 10 lookups a day. A free account at <a href="https://dashboard.audd.io/" target="_blank" rel="noopener">dashboard.audd.io</a> gives you 300.</p>
+    <div class="dbtns"><button value="cancel" formnovalidate>Cancel</button><button class="pri" value="ok" id="saveSet">Save</button></div>
+  </form>
+</dialog>
+</div>
+
+<script>/* ---- Analysis engine: key (chroma + key profiles) and tempo (onset autocorrelation) ---- */
+const Engine = (() => {
+  const twCache = {};
+  function fft(re, im) {
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    let tw = twCache[n];
+    if (!tw) {
+      tw = twCache[n] = { c: new Float64Array(n / 2), s: new Float64Array(n / 2) };
+      for (let k = 0; k < n / 2; k++) { tw.c[k] = Math.cos(-2 * Math.PI * k / n); tw.s[k] = Math.sin(-2 * Math.PI * k / n); }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const half = len >> 1, step = n / len;
+      for (let i = 0; i < n; i += len) {
+        for (let k = 0; k < half; k++) {
+          const a = i + k, b = a + half, wr = tw.c[k * step], wi = tw.s[k * step];
+          const tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+  const hann = n => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n));
+
+  // Krumhansl–Kessler key profiles
+  const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+  const MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const MAJ_N = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  const MIN_N = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
+  const PC_N = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+  function pearson(x, y) {
+    let mx = 0, my = 0;
+    for (let i = 0; i < 12; i++) { mx += x[i]; my += y[i]; }
+    mx /= 12; my /= 12;
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < 12; i++) { const a = x[i] - mx, b = y[i] - my; sxy += a * b; sxx += a * a; syy += b * b; }
+    return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+  }
+  // Camelot number for tonic pitch class + mode (0 = major / 1 = minor)
+  const camelotNum = (pc, minor) => ((((minor ? pc + 3 : pc) * 7) % 12) + 7) % 12 + 1;
+  const keyName = (pc, minor) => minor ? MIN_N[pc] + ' minor' : MAJ_N[pc] + ' major';
+  const keyShort = (pc, minor) => minor ? MIN_N[pc] + 'm' : MAJ_N[pc];
+
+  function create(sr) {
+    const HOP = 512, NO = 2048, NK = 16384, RING = 32768, MASK = RING - 1;
+    const fps = sr / HOP, envLen = Math.round(fps * 12);
+    const ring = new Float32Array(RING), env = new Float32Array(envLen);
+    const hO = hann(NO), hK = hann(NK);
+    const reO = new Float64Array(NO), imO = new Float64Array(NO), prev = new Float64Array(NO / 2 + 1), cur = new Float64Array(NO / 2 + 1);
+    const reK = new Float64Array(NK), imK = new Float64Array(NK), magK = new Float64Array(NK / 2 + 1), cum = new Float64Array(NK / 2 + 64);
+    const keyStep = Math.round(sr / 4), kLo = Math.max(22, Math.ceil(55 * NK / sr)), kHi = Math.floor(2100 * NK / sr);
+    const chroma = new Float64Array(12), lastChroma = new Float64Array(12);
+    let w = 0, nextHop = NO, nextKey = NK, envN = 0, keyFrames = 0, tunC = 0, tunS = 0, level = 0;
+
+    function onset(end) {
+      let e = 0;
+      for (let i = 0; i < NO; i++) { const s = ring[(end - NO + i) & MASK]; reO[i] = s * hO[i]; imO[i] = 0; e += s * s; }
+      level = Math.sqrt(e / NO);
+      fft(reO, imO);
+      let flux = 0;
+      for (let k = 0; k <= NO / 2; k++) cur[k] = Math.log(1 + 1000 * Math.hypot(reO[k], imO[k]));
+      for (let k = 1; k < NO / 2; k++) {
+        const d = cur[k] - Math.max(prev[k - 1], prev[k], prev[k + 1]);
+        if (d > 0) flux += d;
+      }
+      prev.set(cur);
+      if (envN === 0) flux = 0; // nothing to compare the first frame against
+      env[envN % envLen] = flux; envN++;
+    }
+
+    function keyFrame(end) {
+      let e = 0;
+      for (let i = 0; i < NK; i++) { const s = ring[(end - NK + i) & MASK]; reK[i] = s * hK[i]; imK[i] = 0; e += s * s; }
+      if (Math.sqrt(e / NK) < 2e-4) return; // silence
+      fft(reK, imK);
+      let mx = 0;
+      for (let k = kLo - 21; k <= kHi + 21; k++) { magK[k] = Math.hypot(reK[k], imK[k]); if (magK[k] > mx) mx = magK[k]; }
+      if (!mx) return;
+      for (let k = kLo - 21, acc = 0; k <= kHi + 21; k++) { acc += magK[k]; cum[k - kLo + 22] = acc; }
+      const tun = Math.atan2(tunS, tunC) / (2 * Math.PI), fr = new Float64Array(12);
+      for (let k = kLo; k <= kHi; k++) {
+        const b = magK[k], floor = (cum[k - kLo + 42] - cum[k - kLo + 1]) / 41;
+        if (b < mx * 0.01 || b < floor * 3 || b <= magK[k - 1] || b < magK[k + 1]) continue;
+        const la = Math.log(magK[k - 1] + 1e-12), lb = Math.log(b), lc = Math.log(magK[k + 1] + 1e-12);
+        const den = la - 2 * lb + lc, p = den ? 0.5 * (la - lc) / den : 0;
+        const f = (k + p) * sr / NK, raw = 69 + 12 * Math.log2(f / 440);
+        const d0 = raw - Math.round(raw);
+        tunC += b * Math.cos(2 * Math.PI * d0); tunS += b * Math.sin(2 * Math.PI * d0);
+        const m = raw - tun, r = Math.round(m), c = Math.cos(Math.PI * (m - r));
+        fr[((r % 12) + 12) % 12] += (b - floor) * c * c;
+      }
+      let fm = 0;
+      for (let i = 0; i < 12; i++) if (fr[i] > fm) fm = fr[i];
+      if (!fm) return;
+      for (let i = 0; i < 12; i++) { lastChroma[i] = fr[i] / fm; chroma[i] = chroma[i] * 0.992 + lastChroma[i]; }
+      keyFrames++;
+    }
+
+    function push(buf) {
+      for (let i = 0; i < buf.length; i++) {
+        ring[w & MASK] = buf[i]; w++;
+        if (w === nextHop) { onset(w); nextHop += HOP; }
+        if (w === nextKey) { keyFrame(w); nextKey += keyStep; }
+      }
+    }
+
+    function key() {
+      if (keyFrames < 10) return null;
+      const scores = [];
+      for (let m = 0; m < 2; m++) for (let pc = 0; pc < 12; pc++) {
+        const prof = m ? MIN : MAJ, rot = new Array(12);
+        for (let i = 0; i < 12; i++) rot[(i + pc) % 12] = prof[i];
+        scores.push({ pc, minor: !!m, r: pearson(chroma, rot) });
+      }
+      const sorted = scores.slice().sort((a, b) => b.r - a.r), best = sorted[0], second = sorted[1];
+      const mx = Math.max(...chroma);
+      return {
+        pc: best.pc, minor: best.minor, r: best.r, alt: second, scores,
+        margin: best.r - second.r,
+        chroma: Array.from(chroma, v => v / mx),
+        tuningCents: Math.round(100 * Math.atan2(tunS, tunC) / (2 * Math.PI))
+      };
+    }
+
+    function tempo() {
+      const L = Math.min(envN, envLen);
+      if (L < fps * 5) return null;
+      const raw = new Float64Array(L);
+      for (let i = 0; i < L; i++) raw[i] = env[(envN - L + i) % envLen];
+      // subtract local mean (~0.5 s), half-wave rectify
+      const half = Math.round(fps * 0.25), d = new Float64Array(L);
+      let acc = 0, cnt = 0, lo = 0, hi = -1;
+      for (let i = 0; i < L; i++) {
+        while (hi < Math.min(L - 1, i + half)) { hi++; acc += raw[hi]; cnt++; }
+        while (lo < i - half) { acc -= raw[lo]; lo++; cnt--; }
+        d[i] = Math.max(0, raw[i] - acc / cnt);
+      }
+      let dm = 0, dv = 0;
+      for (let i = 0; i < L; i++) { dm += d[i]; dv += d[i] * d[i]; }
+      dm /= L;
+      const cap = dm + 3 * Math.sqrt(Math.max(0, dv / L - dm * dm)); // tame one-off bangs (mic start, bumps)
+      dm = 0;
+      for (let i = 0; i < L; i++) { d[i] = Math.min(d[i], cap); dm += d[i]; }
+      dm /= L;
+      for (let i = 0; i < L; i++) d[i] -= dm; // zero-mean so noise doesn't lift every lag
+      const lagMin = Math.floor(fps * 60 / 200), lagMax = Math.ceil(fps * 60 / 60);
+      const rMax = Math.min(Math.floor(L / 2), lagMax * 4);
+      const r = new Float64Array(rMax + 2);
+      for (let l = 0; l <= rMax + 1; l++) {
+        let s = 0;
+        for (let t = 0; t + l < L; t++) s += d[t] * d[t + l];
+        r[l] = s / (L - l);
+      }
+      if (!r[0]) return null;
+      const ri = x => { const i = Math.floor(x), f = x - i; return i + 1 > rMax + 1 ? 0 : r[i] * (1 - f) + r[i + 1] * f; };
+      const comb = T => { let s = 0, n = 0; for (let k = 1; k * T <= rMax; k++) { s += ri(k * T) / k; n += 1 / k; } return n ? s / n : 0; };
+      const prior = T => { const x = Math.log2((60 * fps / T) / 120) / 0.9; return Math.exp(-0.5 * x * x); };
+      // Ellis-style duple salience: a beat level also gets credit for the level twice as slow
+      const tps = T => Math.max(0, ri(T)) * prior(T);
+      let bestT = 0, bestS = -1;
+      for (let T = lagMin; T <= lagMax; T += 0.25) {
+        const s = tps(T) + 0.5 * tps(2 * T) + 0.25 * (tps(2 * T - 1) + tps(2 * T + 1));
+        if (s > bestS) { bestS = s; bestT = T; }
+      }
+      // refine without prior around the peak
+      let fT = bestT, fS = -1;
+      for (let T = bestT - 0.6; T <= bestT + 0.6; T += 0.02) { const s = comb(T); if (s > fS) { fS = s; fT = T; } }
+      // beat phase: where do beats land in the last few seconds
+      const di = x => { const i = Math.floor(x), f = x - i; return i < 0 || i + 1 >= L ? 0 : d[i] * (1 - f) + d[i + 1] * f; };
+      let bestP = 0, bestPS = -1;
+      for (let p = 0; p < fT; p += 0.5) {
+        let s = 0;
+        for (let k = 0; k < 12; k++) s += di(L - 1 - p - k * fT);
+        if (s > bestPS) { bestPS = s; bestP = p; }
+      }
+      let mean = 0;
+      for (let l = lagMin; l <= lagMax; l++) mean += r[l];
+      mean /= (lagMax - lagMin + 1);
+      return {
+        bpm: 60 * fps / fT,
+        clarity: Math.max(0, Math.min(1, (fS - mean) / (r[0] - mean + 1e-12))),
+        period: fT / fps,               // seconds per beat
+        lastBeatAgo: (bestP + 0.5) / fps // seconds between last analysed sample and the last beat
+      };
+    }
+
+    return { push, key, tempo, get level() { return level; }, get seconds() { return w / sr; } };
+  }
+
+  return { create, keyName, keyShort, camelotNum, PC_N, MAJ_N, MIN_N };
+})();
+if (typeof module !== 'undefined') module.exports = Engine;
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let settings = Object.assign({ token: '', identify: true }, store.get('tonic.settings', {}));
+let hist = store.get('tonic.history', []);
+if (!Array.isArray(hist)) hist = [];
+
+/* ---------- wheel ---------- */
+const SEG = [];
+{
+  const P = (r, a) => [200 + r * Math.sin(a), 200 - r * Math.cos(a)];
+  const f = n => n.toFixed(1);
+  const arc = (r0, r1, a0, a1) => {
+    const [x0, y0] = P(r1, a0), [x1, y1] = P(r1, a1), [x2, y2] = P(r0, a1), [x3, y3] = P(r0, a0);
+    return `M${f(x0)} ${f(y0)}A${r1} ${r1} 0 0 1 ${f(x1)} ${f(y1)}L${f(x2)} ${f(y2)}A${r0} ${r0} 0 0 0 ${f(x3)} ${f(y3)}Z`;
+  };
+  let h = '';
+  for (let n = 1; n <= 12; n++) for (const minor of [false, true]) {
+    const a = (n % 12) * Math.PI / 6, g = 0.013, [r0, r1] = minor ? [104, 149] : [152, 198];
+    const pc = [...Array(12).keys()].find(p => Engine.camelotNum(p, minor) === n);
+    const id = 's' + n + (minor ? 'A' : 'B'), [tx, ty] = P((r0 + r1) / 2, a);
+    h += `<g id="${id}" class="seg"><path d="${arc(r0, r1, a - Math.PI / 12 + g, a + Math.PI / 12 - g)}"/>` +
+      `<text class="kn" x="${f(tx)}" y="${f(ty)}">${Engine.keyShort(pc, minor)}</text>` +
+      `<text class="cn" x="${f(tx)}" y="${f(ty + 13)}">${n}${minor ? 'A' : 'B'}</text></g>`;
+    SEG.push({ n, minor, pc, id });
+  }
+  $('wheel').innerHTML = h;
+  SEG.forEach(s => s.el = $(s.id));
+}
+const camelot = (pc, minor) => Engine.camelotNum(pc, minor) + (minor ? 'A' : 'B');
+const wrap12 = n => ((n - 1 + 12) % 12) + 1;
+
+function paintWheel(k) {
+  const byKey = {};
+  if (k) k.scores.forEach(s => byKey[s.pc + (s.minor ? 'm' : '')] = s.r);
+  const vals = Object.values(byKey), lo = Math.min(...vals), hi = Math.max(...vals);
+  const best = k ? Engine.camelotNum(k.pc, k.minor) : 0, L = k && k.minor ? 'A' : 'B';
+  const near = k ? [wrap12(best - 1) + L, wrap12(best + 1) + L, best + (L === 'A' ? 'B' : 'A')] : [];
+  for (const s of SEG) {
+    const tag = s.n + (s.minor ? 'A' : 'B');
+    const v = k ? (byKey[s.pc + (s.minor ? 'm' : '')] - lo) / (hi - lo || 1) : 0;
+    const on = !!k && tag === best + L;
+    s.el.querySelector('path').style.fillOpacity = on ? 1 : (0.07 + 0.5 * v ** 4).toFixed(3);
+    s.el.classList.toggle('on', on);
+    s.el.classList.toggle('near', near.includes(tag));
+  }
+}
+
+/* ---------- notes strip ---------- */
+$('nl').innerHTML = Engine.PC_N.map(n => `<span>${n}</span>`).join('');
+$('bars').innerHTML = Engine.PC_N.map(() => '<i></i>').join('');
+const barEls = [...$('bars').children];
+
+/* ---------- state ---------- */
+let ctx, stream, proc, eng, rec, timer, wake, preview;
+let listening = false, startedAt = 0, lastPushAt = 0, lvl = 0, quietFor = 0;
+let tempos = [], mult = 1, beatRef = null, taps = [], tapBpm = null;
+let lastKey = null, lastBpm = null, idTries = 0, idBusy = false, idDone = false, session = null;
+const statusEl = $('status');
+const setStatus = html => statusEl.innerHTML = html;
+
+if (!window.isSecureContext) $('secureWarn').hidden = false;
+
+/* ---------- start / stop ---------- */
+$('go').addEventListener('click', () => listening ? stop() : start());
+
+async function start() {
+  if (preview) preview.pause();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus(window.isSecureContext ? 'This browser can\'t use the microphone. Try Chrome or Safari.' : 'Microphone needs a secure page — open this app from an <strong>https://</strong> address.');
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC();               // created inside the tap so phones allow audio
+  ctx.resume().catch(() => {});
+  setStatus('Asking for the microphone…');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    ctx.close().catch(() => {});
+    setStatus(e && e.name === 'NotAllowedError' ? 'Microphone access was blocked. Allow it for this site in your browser settings, then tap Listen again.'
+      : e && e.name === 'NotFoundError' ? 'No microphone was found on this device.' : 'Couldn\'t start the microphone: ' + esc(e && e.message || e));
+    return;
+  }
+  await ctx.resume().catch(() => {});
+  const src = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  eng = Engine.create(ctx.sampleRate);
+  rec = makeRecorder(ctx.sampleRate);
+  proc.onaudioprocess = e => { const x = e.inputBuffer.getChannelData(0); eng.push(x); rec.push(x); lastPushAt = performance.now(); };
+
+  listening = true; startedAt = performance.now();
+  tempos = []; mult = 1; beatRef = null; taps = []; tapBpm = null; lastKey = null; lastBpm = null;
+  idTries = 0; idBusy = false; idDone = false; quietFor = 0;
+  session = { at: Date.now() };
+  document.body.classList.add('listening', 'waiting');
+  $('goLabel').textContent = 'Stop';
+  ['keyTile', 'bpmTile'].forEach(id => $(id).classList.add('idle'));
+  $('kT').textContent = '–'; $('kM').textContent = ''; $('kSub').textContent = 'Listening for harmony…'; $('kConf').textContent = '';
+  $('bT').textContent = '–'; $('bSub').textContent = 'Listening for the beat…'; $('bConf').textContent = ''; $('tune').textContent = '';
+  barEls.forEach(b => b.style.height = '4%');
+  paintWheel(null);
+  renderTrack(settings.identify ? { state: 'wait' } : { state: 'off' });
+  setStatus('Listening… hold your phone toward the speaker.');
+  try { wake = await navigator.wakeLock.request('screen'); } catch {}
+  timer = setInterval(tick, 500);
+  requestAnimationFrame(frame);
+}
+
+function stop(msg) {
+  listening = false;
+  clearInterval(timer);
+  try { proc.onaudioprocess = null; proc.disconnect(); } catch {}
+  try { stream.getTracks().forEach(t => t.stop()); } catch {}
+  try { ctx.close(); } catch {}
+  try { wake && wake.release(); } catch {}
+  document.body.classList.remove('listening', 'waiting');
+  $('goLabel').textContent = 'Listen'; $('goTime').textContent = '';
+  $('go').style.setProperty('--p', 0); $('go').style.setProperty('--l', 0);
+  if (lastKey || lastBpm) saveSession();
+  if (!idDone && !idBusy && settings.identify) renderTrack({ state: idTries ? 'none' : 'short' });
+  setStatus(msg || (lastKey || lastBpm ? 'Done. Tap <strong>Listen</strong> for the next song.' : 'Tap <strong>Listen</strong> and hold your phone toward the music.'));
+}
+
+/* ---------- analysis loop ---------- */
+const median = a => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+const fmtTime = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+function tick() {
+  if (!listening) return;
+  const secs = (performance.now() - startedAt) / 1000;
+  $('goTime').textContent = fmtTime(secs);
+  if (secs > 300) return stop('Stopped after 5 minutes to save battery.');
+  quietFor = eng.level < 0.0015 ? quietFor + 0.5 : 0;
+  const k = eng.key(), t = eng.tempo();
+  if (k) showKey(k);
+  if (t) showTempo(t);
+  if (quietFor >= 3) setStatus('It\'s very quiet — move closer to the speaker or turn it up.');
+  else if (k || t) setStatus(beatRef ? 'Locked on. Keep listening to firm up the numbers.' : 'Hearing music — finding the beat…');
+  // song recognition: one try at ~10 s, a second at ~22 s if nothing matched
+  if (settings.identify && !idDone && !idBusy && quietFor < 3) {
+    if ((idTries === 0 && rec.seconds >= 10) || (idTries === 1 && rec.seconds >= 22)) identify(rec.clip(10));
+  }
+}
+
+function showKey(k) {
+  lastKey = k;
+  $('keyTile').classList.remove('idle');
+  $('kT').textContent = (k.minor ? Engine.MIN_N : Engine.MAJ_N)[k.pc];
+  $('kM').textContent = k.minor ? 'minor' : 'major';
+  const n = Engine.camelotNum(k.pc, k.minor), L = k.minor ? 'A' : 'B', O = k.minor ? 'B' : 'A';
+  const rel = k.minor ? Engine.keyName((k.pc + 3) % 12, false) : Engine.keyName((k.pc + 9) % 12, true);
+  const strong = k.r >= 0.75 && k.margin >= 0.08, likely = k.r >= 0.6;
+  $('kConf').textContent = n + L;
+  let sub = `Mixes with <b>${wrap12(n - 1)}${L}&nbsp;·&nbsp;${wrap12(n + 1)}${L}&nbsp;·&nbsp;${n}${O}</b><br>Relative ${esc(rel)}`;
+  if (k.margin < 0.06) sub += `<br>Close call with ${esc(Engine.keyName(k.alt.pc, k.alt.minor))}`;
+  if (!likely) sub += '<br>Not sure yet — keep listening';
+  else if (!strong) sub += '<br>Likely — firming up';
+  $('kSub').innerHTML = sub;
+  const tc = k.tuningCents;
+  $('tune').textContent = Math.abs(tc) >= 10 ? `Tuned ${tc > 0 ? '+' : ''}${tc} cents` : '';
+  const scale = k.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  barEls.forEach((b, i) => { b.style.height = Math.max(4, k.chroma[i] * 100).toFixed(0) + '%'; b.classList.toggle('k', scale.includes((i - k.pc + 12) % 12)); });
+  paintWheel(k);
+  session.key = Engine.keyName(k.pc, k.minor); session.cam = n + L;
+}
+
+function showTempo(t) {
+  if (t.clarity >= 0.08) {
+    tempos.push(t.bpm); if (tempos.length > 7) tempos.shift();
+    beatRef = { at: lastPushAt - t.lastBeatAgo * 1000, period: t.period };
+    document.body.classList.remove('waiting');
+  }
+  renderTempo(t.clarity);
+}
+function renderTempo(clarity) {
+  if (!tempos.length && !tapBpm) { $('bSub').textContent = 'No steady beat yet'; return; }
+  $('bpmTile').classList.remove('idle');
+  const det = tempos.length ? median(tempos) * mult : null;
+  lastBpm = tapBpm || det;
+  $('bT').textContent = Math.round(lastBpm);
+  if (tapBpm) {
+    $('bConf').textContent = 'Tapped';
+    $('bSub').innerHTML = det ? `Detected ${det.toFixed(1)} BPM` : 'From your taps';
+  } else {
+    $('bConf').textContent = clarity == null ? $('bConf').textContent : clarity >= 0.3 ? 'Steady' : clarity >= 0.12 ? 'Found' : 'Faint';
+    $('bSub').innerHTML = `${det.toFixed(1)} BPM<br>${(60000 / det).toFixed(0)} ms per beat`;
+  }
+  if (session) session.bpm = Math.round(lastBpm);
+}
+$('half').addEventListener('click', () => { if (mult > 0.25) { mult /= 2; tapBpm = null; renderTempo(); } });
+$('dbl').addEventListener('click', () => { if (mult < 4) { mult *= 2; tapBpm = null; renderTempo(); } });
+$('tap').addEventListener('click', () => {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now); if (taps.length > 9) taps.shift();
+  if (taps.length >= 4) {
+    tapBpm = 60000 * (taps.length - 1) / (taps[taps.length - 1] - taps[0]);
+    renderTempo();
+    if (!listening && session) saveSession();
+  } else { $('bConf').textContent = 'Tap ' + (4 - taps.length) + ' more'; }
+});
+
+function frame(now) {
+  if (!listening) return;
+  let p = 0;
+  if (beatRef && !reduced && !tapBpm) {
+    const per = beatRef.period * 1000 / mult, ph = (((now - beatRef.at) % per) + per) % per;
+    p = Math.exp(-ph / 90);
+  }
+  lvl = lvl * 0.85 + Math.min(1, (eng ? eng.level : 0) * 12) * 0.15;
+  const go = $('go'); go.style.setProperty('--p', p.toFixed(3)); go.style.setProperty('--l', lvl.toFixed(3));
+  requestAnimationFrame(frame);
+}
+
+/* ---------- recording a clip for recognition ---------- */
+function makeRecorder(sr) {
+  const D = Math.max(1, Math.round(sr / 16000)), rate = sr / D, max = Math.round(rate * 30), buf = new Float32Array(max);
+  let n = 0, acc = 0, c = 0;
+  return {
+    get seconds() { return n / rate; },
+    push(x) { for (let i = 0; i < x.length; i++) { acc += x[i]; if (++c === D) { if (n < max) buf[n++] = acc / D; acc = 0; c = 0; } } },
+    clip(sec) {
+      const a = Math.max(0, n - Math.round(sec * rate)), s = buf.subarray(a, n);
+      let pk = 1e-6; for (const v of s) pk = Math.max(pk, Math.abs(v));
+      const g = Math.min(0.9 / pk, 50), dv = new DataView(new ArrayBuffer(44 + s.length * 2));
+      const W = (o, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(o + i, str.charCodeAt(i)); };
+      W(0, 'RIFF'); dv.setUint32(4, 36 + s.length * 2, true); W(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, Math.round(rate), true); dv.setUint32(28, Math.round(rate) * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); W(36, 'data'); dv.setUint32(40, s.length * 2, true);
+      for (let i = 0; i < s.length; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s[i] * g)) * 32767, true);
+      return new Blob([dv], { type: 'audio/wav' });
+    }
+  };
+}
+
+/* ---------- song recognition (AudD) ---------- */
+async function identify(blob) {
+  idBusy = true; idTries++;
+  renderTrack({ state: 'busy' });
+  try {
+    const fd = new FormData();
+    fd.append('api_token', settings.token.trim() || 'test');
+    fd.append('return', 'apple_music,spotify');
+    fd.append('file', blob, 'clip.wav');
+    const res = await fetch('https://api.audd.io/', { method: 'POST', body: fd });
+    const j = await res.json();
+    if (j.status === 'success' && j.result) { idDone = true; renderTrack({ state: 'found', r: j.result }); saveSession(j.result); }
+    else if (j.status === 'error') {
+      idDone = true;
+      const code = j.error && j.error.error_code, m = j.error && j.error.error_message || 'Unknown error';
+      renderTrack({ state: 'error', msg: code === 900 ? 'That AudD token wasn\'t accepted. Check it in Settings.' :
+        (code === 901 || code === 902 || /limit/i.test(m)) ? 'Today\'s free lookups are used up. Add your own AudD token in Settings to keep recognising songs.' : 'Recognition error: ' + m });
+    } else renderTrack({ state: idTries < 2 && listening ? 'retry' : 'none' });
+  } catch (e) {
+    idDone = true;
+    renderTrack({ state: 'error', msg: 'Couldn\'t reach the song recognition service. Check your internet connection.' });
+  }
+  idBusy = false;
+}
+
+const art = r => {
+  const am = r.apple_music, sp = r.spotify;
+  if (am && am.artwork && am.artwork.url) return am.artwork.url.replace('{w}', '600').replace('{h}', '600');
+  return sp && sp.album && sp.album.images && sp.album.images[0] ? sp.album.images[0].url : '';
+};
+const httpsOnly = u => /^https:\/\//i.test(u || '') ? u : '';
+
+function renderTrack(s) {
+  const el = $('track'), head = '<h2>Track</h2>';
+  const msg = {
+    wait: 'Listening… the song lookup starts about 10 seconds in.',
+    busy: '<span class="spin"></span>Recognising the song…',
+    retry: 'No match from that clip. Trying again with a fresh one shortly…',
+    none: 'Couldn\'t match this song. It may be too quiet, live, or not in the catalogue.',
+    short: 'Listen for at least 10 seconds to recognise the song.',
+    off: 'Song recognition is off. Turn it on in Settings.'
+  };
+  if (s.state !== 'found') { el.innerHTML = head + `<p class="empty">${s.state === 'error' ? esc(s.msg) : msg[s.state]}</p>`; return; }
+  const r = s.r, am = r.apple_music || {}, sp = r.spotify || {};
+  const ms = am.durationInMillis || sp.duration_ms;
+  const genres = (am.genreNames || []).filter(g => g !== 'Music').join(', ');
+  const facts = [
+    ['Album', r.album || am.albumName || (sp.album && sp.album.name)],
+    ['Released', r.release_date || (sp.album && sp.album.release_date)],
+    ['Label', r.label],
+    ['Genre', genres],
+    ['Length', ms ? fmtTime(ms / 1000) : ''],
+    ['Heard at', r.timecode],
+    ['Written by', am.composerName],
+    ['Spotify popularity', sp.popularity != null ? sp.popularity + ' / 100' : ''],
+    ['ISRC', am.isrc || (sp.external_ids && sp.external_ids.isrc)],
+    ['Explicit', sp.explicit != null ? (sp.explicit ? 'Yes' : 'No') : '']
+  ].filter(f => f[1]);
+  const q = encodeURIComponent(`${r.artist} ${r.title}`);
+  const links = [
+    [httpsOnly(am.url), 'Apple Music'], [httpsOnly(sp.external_urls && sp.external_urls.spotify), 'Spotify'],
+    [httpsOnly(r.song_link), 'All platforms'], ['https://www.youtube.com/results?search_query=' + q, 'YouTube'],
+    ['https://genius.com/search?q=' + q, 'Lyrics']
+  ].filter(l => l[0]);
+  const pv = httpsOnly(am.previews && am.previews[0] && am.previews[0].url) || httpsOnly(sp.preview_url);
+  const img = httpsOnly(art(r));
+  el.innerHTML = head +
+    `<div class="song">${img ? `<img class="art" src="${esc(img)}" alt="">` : '<div class="art"></div>'}
+      <div><p class="ttl">${esc(r.title)}</p><p class="art-ist">${esc(r.artist)}</p></div></div>
+    <dl class="facts">${facts.map(f => `<div><dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd></div>`).join('')}</dl>
+    <div class="links">${pv ? `<button class="play" id="pv" data-u="${esc(pv)}">▶ Preview</button>` : ''}${links.map(l => `<a href="${esc(l[0])}" target="_blank" rel="noopener">${esc(l[1])}</a>`).join('')}</div>`;
+  const b = $('pv');
+  if (b) b.addEventListener('click', () => {
+    if (listening) stop('Stopped listening to play the preview.');
+    if (!preview || preview.src !== b.dataset.u) { if (preview) preview.pause(); preview = new Audio(b.dataset.u); preview.onended = () => b.textContent = '▶ Preview'; }
+    if (preview.paused) preview.play().then(() => b.textContent = '❚❚ Pause').catch(() => b.textContent = 'Preview unavailable');
+    else { preview.pause(); b.textContent = '▶ Preview'; }
+  });
+}
+
+/* ---------- history ---------- */
+function saveSession(r) {
+  if (!session) return;
+  if (r) Object.assign(session, { title: r.title, artist: r.artist, art: httpsOnly(art(r)) });
+  if (lastBpm) session.bpm = Math.round(lastBpm);
+  hist = hist.filter(h => h.at !== session.at);
+  hist.unshift(Object.assign({}, session));
+  hist = hist.slice(0, 30);
+  store.set('tonic.history', hist);
+  renderHist();
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60); if (h < 24) return h + ' h ago';
+  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+function renderHist() {
+  $('histEmpty').hidden = hist.length > 0; $('clearHist').hidden = !hist.length;
+  $('histList').innerHTML = hist.map(h => `<li>${h.art ? `<img class="chip" src="${esc(httpsOnly(h.art))}" alt="">` : `<span class="chip">${esc(h.cam || '♪')}</span>`}
+    <div><div class="t">${esc(h.title || 'Unrecognised song')}</div><div class="a">${esc(h.artist ? h.artist + ' · ' : '')}${esc(ago(h.at))}</div></div>
+    <div class="v">${esc(h.cam || '–')} · ${esc(h.bpm || '–')}<span>${esc(h.key || '')}</span></div></li>`).join('');
+}
+$('clearHist').addEventListener('click', () => { hist = []; store.set('tonic.history', hist); renderHist(); });
+renderHist();
+setInterval(() => { if (hist.length) renderHist(); }, 60000);
+
+/* ---------- settings ---------- */
+$('openSet').addEventListener('click', () => { $('optId').checked = settings.identify; $('optTok').value = settings.token; $('set').showModal(); });
+$('setForm').addEventListener('submit', e => {
+  if (e.submitter && e.submitter.value === 'ok') {
+    settings = { identify: $('optId').checked, token: $('optTok').value.trim() };
+    store.set('tonic.settings', settings);
+  }
+});
+paintWheel(null);
+}
+</script>
+</body>
+</html>
